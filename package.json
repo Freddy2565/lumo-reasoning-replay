@@ -1,0 +1,13 @@
+{
+  "name": "lumo-repro",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "vitest": "^5.1.2",
+    "uuid": "^11.0.0",
+    "react": "^19.0.0"
+  }
+}

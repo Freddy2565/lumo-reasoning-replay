@@ -1,0 +1,45 @@
+{
+  "model": "lumo-lite",
+  "messages": [
+    {
+      "role": "user",
+      "content": "find my festival tickets"
+    },
+    {
+      "role": "assistant",
+      "content": "Let me look that up."
+    },
+    {
+      "role": "lumo_tool_call",
+      "content": "{\"id\":\"call_search\",\"name\":\"search\",\"arguments\":{}}"
+    },
+    {
+      "role": "tool",
+      "content": "ran search"
+    },
+    {
+      "role": "assistant",
+      "content": ""
+    }
+  ],
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  },
+  "reasoning_effort": "high",
+  "tools": [
+    {
+      "type": "function",
+      "function": {
+        "name": "search",
+        "description": "",
+        "parameters": {}
+      }
+    }
+  ],
+  "tool_choice": "auto",
+  "lumo": {
+    "client_type": "frontend",
+    "target": "message"
+  }
+}

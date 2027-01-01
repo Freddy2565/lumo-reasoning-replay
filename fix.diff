@@ -1,0 +1,106 @@
+diff -ru '--exclude=node_modules' lumo-api-client.pristine/core/chat-completions.ts lumo-api-client/core/chat-completions.ts
+--- lumo-api-client.pristine/core/chat-completions.ts	2027-01-01 13:26:31.014301958 +0100
++++ lumo-api-client/core/chat-completions.ts	2027-01-01 13:26:31.034297378 +0100
+@@ -186,6 +186,9 @@
+             if (turn.content !== undefined) {
+                 message.content = turn.content;
+             }
++            if (turn.reasoning) {
++                message.reasoning_content = turn.reasoning;
++            }
+             if (turn.encrypted) {
+                 message.encrypted = true;
+             }
+diff -ru '--exclude=node_modules' lumo-api-client.pristine/core/client.ts lumo-api-client/core/client.ts
+--- lumo-api-client.pristine/core/client.ts	2027-01-01 13:26:31.014717724 +0100
++++ lumo-api-client/core/client.ts	2027-01-01 13:26:31.034492948 +0100
+@@ -205,12 +205,16 @@
+         // The model's prose reaches us only as chunks, but it has to go back into the chain or a
+         // resumed turn replays a history in which the assistant never spoke.
+         let roundReply = '';
++        let roundReasoning = '';
+         // Whether the stream of the round going on sent its terminal marker (see `AssistantCallResult.isComplete`).
+         let isRoundComplete = false;
+         const roundChunkCallback: ChunkCallback = async (message) => {
+             if (message.type === 'token_data' && message.target === 'message') {
+                 roundReply += message.content;
+             }
++            if (message.type === 'token_data' && message.target === 'reasoning') {
++                roundReasoning += message.content;
++            }
+             // Suppress intermediate `done` events while client tool rounds may continue.
+             if (message.type === 'done') {
+                 isRoundComplete = true;
+@@ -427,8 +431,9 @@
+                 finalStatus = status;
+ 
+                 if (recoveryState && recovery && !toolCheckpoint) {
+-                    currentTurns = this.withAssistantReply(currentTurns, roundReply);
++                    currentTurns = this.withAssistantReply(currentTurns, roundReply, roundReasoning);
+                     roundReply = '';
++                    roundReasoning = '';
+                     recoveryState = {
+                         ...recoveryState,
+                         turns: currentTurns,
+@@ -459,9 +464,9 @@
+                     finalStatus = 'succeeded';
+                     break;
+                 }
+-                const toolResultRoundStart = this.withAssistantReply(currentTurns, roundReply).length;
++                const toolResultRoundStart = this.withAssistantReply(currentTurns, roundReply, roundReasoning).length;
+                 const toolRound = await this.appendClientToolResults(
+-                    this.withAssistantReply(currentTurns, roundReply),
++                    this.withAssistantReply(currentTurns, roundReply, roundReasoning),
+                     executableCalls,
+                     resolvedClientToolExecutor,
+                     chunkCallback
+@@ -471,6 +476,7 @@
+                     -KEEP_RECENT_TOOL_ROUNDS
+                 );
+                 roundReply = '';
++                roundReasoning = '';
+                 if (recovery && recoveryState) {
+                     recoveryState = {
+                         ...recoveryState,
+@@ -767,13 +773,17 @@
+         return turns;
+     }
+ 
+-    private withAssistantReply(turns: Turn[], reply: string): Turn[] {
++    private withAssistantReply(turns: Turn[], reply: string, reasoning?: string): Turn[] {
+         const stripped = this.stripTrailingEmptyAssistant(turns);
+-        if (!reply.trim()) {
++        if (!reply.trim() && !reasoning?.trim()) {
+             return stripped;
+         }
+ 
+-        return [...stripped, { role: Role.Assistant, content: reply }];
++        const turn: Turn = { role: Role.Assistant, content: reply };
++        if (reasoning?.trim()) {
++            turn.reasoning = reasoning;
++        }
++        return [...stripped, turn];
+     }
+ 
+     private async appendClientToolResults(
+diff -ru '--exclude=node_modules' lumo-api-client.pristine/types-api.ts lumo-api-client/types-api.ts
+--- lumo-api-client.pristine/types-api.ts	2027-01-01 13:26:31.017225524 +0100
++++ lumo-api-client/types-api.ts	2027-01-01 13:26:31.034142095 +0100
+@@ -42,6 +42,8 @@
+     content?: string;
+     encrypted?: boolean;
+     images?: WireImage[];
++    /** Model thinking for this assistant turn (example fix: replayed, not display-only). */
++    reasoning?: string;
+ };
+ 
+ export type EncryptedWireTurn = WireTurn & { encrypted: true };
+@@ -168,6 +170,8 @@
+      */
+     role: 'system' | 'user' | 'assistant' | 'tool' | 'lumo_tool_call';
+     content?: string | ChatCompletionsContentPart[];
++    /** Reasoning replayed on an assistant message (OpenAI-compatible `reasoning_content`). */
++    reasoning_content?: string;
+     /**
+      * Lumo extension: marks string `content` as U2L-encrypted ciphertext.
+      * Only valid when `content` is a plain string. For parts-content messages,
